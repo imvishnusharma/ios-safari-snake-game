@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>iOS Safari Snake Game</title>
+    <style>
+        /* Reset and Base Styles */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #1a1a1a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            color: white;
+        }
+
+        /* Score Display */
+        #score-board {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        /* Game Canvas Container */
+        #game-container {
+            position: relative;
+            width: 90vw;
+            max-width: 360px;
+            aspect-ratio: 1;
+            background-color: #2c3e50;
+            border: 4px solid #34495e;
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 6px;
+        }
+
+        /* Game Over Overlay */
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+        }
+        #game-over-screen h2 {
+            color: #ff4757;
+            font-size: 28px;
+            margin-bottom: 15px;
+        }
+        #restart-btn {
+            padding: 12px 24px;
+            font-size: 18px;
+            background-color: #2ed573;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+
+        /* On-Screen D-Pad Controls for Backup */
+        #controls {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(3, 60px);
+            gap: 10px;
+            justify-content: center;
+        }
+        .btn {
+            background-color: #4b6584;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 20px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .btn:active {
+            background-color: #778ca3;
+            transform: scale(0.95);
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 3; }
+        
+        .info-text {
+            font-size: 12px;
+            color: #888;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="score-board">Score: <span id="score">0</span></div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div id="game-over-screen">
+            <h2>Game Over!</h2>
+            <button id="restart-btn">Play Again</button>
+        </div>
+    </div>
+
+    <!-- Screen Buttons -->
+    <div id="controls">
+        <button class="btn" id="btn-up">▲</button>
+        <button class="btn" id="btn-left">◀</button>
+        <button class="btn" id="btn-right">▶</button>
+        <button class="btn" id="btn-down">▼</button>
+    </div>
+
+    <p class="info-text">Tip: Aap screen par kahi bhi Swipe karke bhi khel sakte hain!</p>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const gameOverScreen = document.getElementById("game-over-screen");
+        const restartBtn = document.getElementById("restart-btn");
+
+        // Grid size Configuration
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = gridSize; // Initial horizontal speed
+        let dy = 0;        // Initial vertical speed
+        let score = 0;
+        let gameInterval;
+        let gameSpeed = 120; // Lower is faster
+
+        // Start Game
+        function startGame() {
+            snake = [
+                { x: 160, y: 200 },
+                { x: 140, y: 200 },
+                { x: 120, y: 200 }
+            ];
+            dx = gridSize;
+            dy = 0;
+            score = 0;
+            scoreElement.innerText = score;
+            gameOverScreen.style.display = "none";
+            spawnFood();
+            clearInterval(gameInterval);
+            gameInterval = setInterval(updateGame, gameSpeed);
+        }
+
+        // Main game loop
+        function updateGame() {
+            // Move Snake Head
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Wall Collision Check (iOS responsive boundary)
+            if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+                return gameOver();
+            }
+
+            // Self Collision Check
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    return gameOver();
+                }
+            }
+
+            // Add new head
+            snake.unshift(head);
+
+            // Food Eaten Check
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreElement.innerText = score;
+                spawnFood();
+            } else {
+                // Remove tail if no food eaten
+                snake.pop();
+            }
+
+            draw();
+        }
+
+        // Draw everything
+        function draw() {
+            // Clear Canvas
+            ctx.fillStyle = "#2c3e50";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Snake
+            snake.forEach((part, index) => {
+                ctx.fillStyle = index === 0 ? "#2ed573" : "#7bed9f"; // Head is darker green
+                ctx.strokeStyle = "#2c3e50";
+                ctx.fillRect(part.x, part.y, gridSize, gridSize);
+                ctx.strokeRect(part.x, part.y, gridSize, gridSize);
+            });
+
+            // Draw Food
+            ctx.fillStyle = "#ff4757"; // Red Food
+            ctx.beginPath();
+            ctx.arc(food.x + gridSize/2, food.y + gridSize/2, gridSize/2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Spawn Food randomly
+        function spawnFood() {
+            food.x = Math.floor(Math.random() * tileCount) * gridSize;
+            food.y = Math.floor(Math.random() * tileCount) * gridSize;
+
+            // Ensure food doesn't spawn on top of snake
+            snake.forEach(part => {
+                if (part.x === food.x && part.y === food.y) {
+                    spawnFood();
+                }
+            });
+        }
+
+        // Direction Change Logic
+        function changeDirection(direction) {
+            if (direction === "UP" && dy === 0) { dx = 0; dy = -gridSize; }
+            if (direction === "DOWN" && dy === 0) { dx = 0; dy = gridSize; }
+            if (direction === "LEFT" && dx === 0) { dx = -gridSize; dy = 0; }
+            if (direction === "RIGHT" && dx === 0) { dx = gridSize; dy = 0; }
+        }
+
+        function gameOver() {
+            clearInterval(gameInterval);
+            gameOverScreen.style.display = "flex";
+        }
+
+        // --- CONTROLS ---
+
+        // 1. Button Controls (Touch/Click)
+        document.getElementById("btn-up").addEventListener("touchstart", (e) => { e.preventDefault(); changeDirection("UP"); });
+        document.getElementById("btn-down").addEventListener("touchstart", (e) => { e.preventDefault(); changeDirection("DOWN"); });
+        document.getElementById("btn-left").addEventListener("touchstart", (e) => { e.preventDefault(); changeDirection("LEFT"); });
+        document.getElementById("btn-right").addEventListener("touchstart", (e) => { e.preventDefault(); changeDirection("RIGHT"); });
+        
+        // Desktop support just in case
+        document.getElementById("btn-up").addEventListener("click", () => changeDirection("UP"));
+        document.getElementById("btn-down").addEventListener("click", () => changeDirection("DOWN"));
+        document.getElementById("btn-left").addEventListener("click", () => changeDirection("LEFT"));
+        document.getElementById("btn-right").addEventListener("click", () => changeDirection("RIGHT"));
+
+        // 2. Swipe Gesture Controls for iOS Safari
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        window.addEventListener("touchstart", (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+            touchStartY = e.changedTouches[0].screenY;
+        }, { passive: true });
+
+        window.addEventListener("touchend", (e) => {
+            let touchEndX = e.changedTouches[0].screenX;
+            let touchEndY = e.changedTouches[0].screenY;
+            
+            let diffX = touchEndX - touchStartX;
+            let diffY = touchEndY - touchStartY;
+
+            // Threshold checking to avoid accidental tiny swipes
+            if (Math.abs(diffX) > 30 || Math.abs(diffY) > 30) {
+                if (Math.abs(diffX) > Math.abs(diffY)) {
+                    // Horizontal Swipe
+                    if (diffX > 0) changeDirection("RIGHT");
+                    else changeDirection("LEFT");
+                } else {
+                    // Vertical Swipe
+                    if (diffY > 0) changeDirection("DOWN");
+                    else changeDirection("UP");
+                }
+            }
+        }, { passive: true });
+
+        // iOS Safari Bounce/Scroll Prevent
+        document.body.addEventListener('touchmove', function(e) {
+            e.preventDefault();
+        }, { passive: false });
+
+        restartBtn.addEventListener("click", startGame);
+
+        // Run Game on load
+        startGame();
+    </script>
+</body>
+</html>
